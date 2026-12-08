@@ -57,7 +57,14 @@
 <body>
     <div class="container">
         <h2>Delete Your ICA Account</h2>
-        <p>Log in here to manage your ALDRICH Apps or delete your account. Enter your email and password to log in to your account to delete.</p>
+        <p><strong>ICA AFRICA</strong> app by Aldrich International. To delete your account and its data, enter the email and password you use to log in to the app.</p>
+        <ol>
+            <li>Enter your email and password below and press <em>Delete Account</em>.</li>
+            <li>Check the account shown, then confirm the deletion.</li>
+        </ol>
+        <p><strong>What is deleted straight away:</strong> your profile (name, email, company, job title, photo, phone, LinkedIn and bio), your login and password, push notification token, notification history, QR connections and scans, blocked-user list, usage and activity data, and your chat conversations (the other person in a chat also loses that conversation).</p>
+        <p><strong>What may be kept:</strong> records of event registration and attendance that Aldrich International holds for the event organisers, and server logs, for up to 90 days where needed for security, legal or accounting reasons.</p>
+        <p>Forgot your password or cannot log in? Email <a href="mailto:register@icaafricaevent.com">register@icaafricaevent.com</a> from your registered address and we will delete your account within 30 days.</p>
         
         <!-- Login Form -->
         <form id="deleteAccountForm">
@@ -123,88 +130,60 @@
         </div>
     </div>
 
-    <!-- Firebase Modular SDK -->
-    <script type="module">
-        // Import the functions you need from the SDKs you need
-        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.3.1/firebase-app.js";
-        import { getFirestore, collection, query, where, getDocs, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/11.3.1/firebase-firestore.js";
+    <script>
+        var DELETE_API = 'https://us-central1-icaafrica.cloudfunctions.net/deleteAccount';
+        var creds = null;
 
-        // Your web app's Firebase configuration
-        const firebaseConfig = {
-        apiKey: "AIzaSyBM29LAv1hR4d6Nimc85M768WgVBzXoelE",
-        authDomain: "icaafrica.firebaseapp.com",
-        projectId: "icaafrica",
-        storageBucket: "icaafrica.firebasestorage.app",
-        messagingSenderId: "1044279736686",
-        appId: "1:1044279736686:web:b5cc5a4bc62964940c297f",
-        measurementId: "G-SMSXBP7732"
-        };
+        function callApi(action, email, password) {
+            return fetch(DELETE_API, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: action, email: email, password: password })
+            }).then(function (r) {
+                return r.json().catch(function () { return { ok: false, error: 'server' }; })
+                    .then(function (body) { body.status = r.status; return body; });
+            });
+        }
 
-        // Initialize Firebase
-        const app = initializeApp(firebaseConfig);
-        const db = getFirestore(app);
-
-        // Variables to store user data
-        let userDocId = null;
-
-        // Handle form submission
-        document.getElementById('deleteAccountForm').addEventListener('submit', async function(event) {
-            event.preventDefault(); // Prevent form submission
-
-            // Get form values
-            const email = document.getElementById('email').value;
-            const password = document.getElementById('password').value;
-
-            // Validate inputs
+        document.getElementById('deleteAccountForm').addEventListener('submit', function (event) {
+            event.preventDefault();
+            var email = document.getElementById('email').value.trim();
+            var password = document.getElementById('password').value;
             if (!email || !password) {
                 alert('Please enter your email and password.');
                 return;
             }
-
-            try {
-                // Query Firestore for the user document
-                const usersRef = collection(db, 'Users');
-                const q = query(usersRef, where('email', '==', email), where('password', '==', password));
-                const querySnapshot = await getDocs(q);
-
-                if (!querySnapshot.empty) {
-                    // Assuming there's only one matching document
-                    const userDoc = querySnapshot.docs[0];
-                    const userData = userDoc.data();
-
-                    // Store the document ID for later deletion
-                    userDocId = userDoc.id;
-
-                    // Show user information in a modal
-                    document.getElementById('userInfoText').textContent = `Email: ${userData.email}\nUsername: ${userData.username}`;
-                    $('#userInfoModal').modal('show');
-
-                    // Show confirmation modal after user info modal is closed
-                    $('#userInfoModal').on('hidden.bs.modal', function () {
+            callApi('verify', email, password).then(function (r) {
+                if (r.ok) {
+                    creds = { email: email, password: password };
+                    document.getElementById('userInfoText').textContent = 'Email: ' + r.email + '\nUsername: ' + r.username;
+                    $('#userInfoModal').off('hidden.bs.modal').on('hidden.bs.modal', function () {
                         $('#confirmationModal').modal('show');
                     });
-                } else {
+                    $('#userInfoModal').modal('show');
+                } else if (r.error === 'locked') {
+                    alert('Too many attempts. Please try again in 15 minutes.');
+                } else if (r.error === 'invalid_credentials') {
                     alert('Invalid email or password. Please try again.');
+                } else {
+                    alert('An error occurred. Please try again.');
                 }
-            } catch (error) {
-                console.error('Error:', error);
-                alert('An error occurred. Please try again.');
-            }
+            }).catch(function () { alert('An error occurred. Please try again.'); });
         });
 
-        // Handle confirmation modal's "Yes" button
-        document.getElementById('confirmDelete').addEventListener('click', async function() {
-            if (userDocId) {
-                try {
-                    // Delete the user document
-                    await deleteDoc(doc(db, 'Users', userDocId));
-                    alert('Your account has been deleted successfully.');
-                } catch (error) {
-                    console.error('Error:', error);
-                    alert('An error occurred while deleting your account.');
-                }
-            }
+        document.getElementById('confirmDelete').addEventListener('click', function () {
+            if (!creds) return;
+            var c = creds;
+            creds = null;
             $('#confirmationModal').modal('hide');
+            callApi('delete', c.email, c.password).then(function (r) {
+                if (r.ok && r.deleted) {
+                    document.getElementById('deleteAccountForm').reset();
+                    alert('Your account and data have been deleted.');
+                } else {
+                    alert('An error occurred while deleting your account. Please try again or email register@icaafricaevent.com.');
+                }
+            }).catch(function () { alert('An error occurred while deleting your account.'); });
         });
     </script>
 </body>
